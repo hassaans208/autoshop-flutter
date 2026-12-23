@@ -1,0 +1,283 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../../core/api/api_client.dart';
+import '../../core/models/assistant_message.dart';
+import '../../core/providers/api_providers.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/glass_app_bar.dart';
+import '../../core/widgets/glass_background.dart';
+import '../../core/widgets/glass_card.dart';
+import '../../core/widgets/glass_text_field.dart';
+
+/// Voice locales offered for dictating a request — English and Urdu cover
+/// the languages workshop staff are most likely to speak the request in.
+/// Device speech recognition (not Gemini) does the actual transcription;
+/// the resulting text goes through the same /assistant/chat call as typing.
+const _voiceLocales = {'en-US': 'EN', 'ur-PK': 'UR'};
+
+/// Gemini-powered assistant chat — only reachable when the current
+/// company's AIAssistantEnabled flag is true (see more_screen.dart). Talks
+/// to POST /assistant/chat, which runs the user's request through Gemini's
+/// tool-calling against the same services.* the rest of the app uses.
+class AssistantScreen extends ConsumerStatefulWidget {
+  const AssistantScreen({super.key});
+
+  @override
+  ConsumerState<AssistantScreen> createState() => _AssistantScreenState();
+}
+
+class _AssistantScreenState extends ConsumerState<AssistantScreen> {
+  final _inputController = TextEditingController();
+  final _scrollController = ScrollController();
+  final List<ChatMessage> _messages = [
+    ChatMessage(
+      role: ChatRole.assistant,
+      text: "Hi! I can create customers, add vehicles, write up estimates or invoices, and record payments — just tell me what you need, e.g. \"create customer Ahmed Khan, phone 03001234567, with a car plate ABC-123\".",
+    ),
+  ];
+  bool _sending = false;
+
+  final _speech = stt.SpeechToText();
+  bool _speechAvailable = false;
+  bool _listening = false;
+  String _voiceLocale = 'en-US';
+
+  @override
+  void initState() {
+    super.initState();
+    _speech.initialize().then((available) {
+      if (mounted) setState(() => _speechAvailable = available);
+    });
+  }
+
+  @override
+  void dispose() {
+    _inputController.dispose();
+    _scrollController.dispose();
+    _speech.stop();
+    super.dispose();
+  }
+
+  Future<void> _toggleListen() async {
+    if (!_speechAvailable) return;
+    if (_listening) {
+      await _speech.stop();
+      setState(() => _listening = false);
+      return;
+    }
+    setState(() => _listening = true);
+    await _speech.listen(
+      onResult: (result) {
+        _inputController.text = result.recognizedWords;
+        _inputController.selection = TextSelection.collapsed(offset: _inputController.text.length);
+        if (result.finalResult) setState(() => _listening = false);
+      },
+      listenOptions: stt.SpeechListenOptions(localeId: _voiceLocale),
+    );
+  }
+
+  Future<void> _send() async {
+    final text = _inputController.text.trim();
+    if (text.isEmpty || _sending) return;
+    _inputController.clear();
+    setState(() {
+      _messages.add(ChatMessage(role: ChatRole.user, text: text));
+      _sending = true;
+    });
+    _scrollToEnd();
+
+    try {
+      final resp = await ref.read(assistantApiProvider).chat(text);
+      setState(() {
+        _messages.add(ChatMessage(role: ChatRole.assistant, text: resp.reply, toolCalls: resp.toolCalls));
+      });
+    } on ApiException catch (e) {
+      setState(() {
+        _messages.add(ChatMessage(role: ChatRole.assistant, text: e.message, isError: true));
+      });
+    } catch (e) {
+      setState(() {
+        _messages.add(ChatMessage(role: ChatRole.assistant, text: 'Something went wrong: $e', isError: true));
+      });
+    } finally {
+      setState(() => _sending = false);
+      _scrollToEnd();
+    }
+  }
+
+  void _scrollToEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: const GlassAppBar(title: 'Assistant', subtitle: 'AI-powered workshop helper'),
+      body: GlassBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _messages.length + (_sending ? 1 : 0),
+                  itemBuilder: (context, i) {
+                    if (i >= _messages.length) return const _TypingBubble();
+                    return _MessageBubble(message: _messages[i]);
+                  },
+                ),
+              ),
+              if (_speechAvailable)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (_listening)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 8),
+                          child: Text('Listening…', style: TextStyle(color: AppColors.orange, fontSize: 12, fontWeight: FontWeight.w600)),
+                        ),
+                      for (final entry in _voiceLocales.entries)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: ChoiceChip(
+                            label: Text(entry.value, style: const TextStyle(fontSize: 11)),
+                            selected: _voiceLocale == entry.key,
+                            onSelected: (_) => setState(() => _voiceLocale = entry.key),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (_speechAvailable)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8, bottom: 2),
+                        child: GestureDetector(
+                          onTap: _toggleListen,
+                          child: CircleAvatar(
+                            radius: 22,
+                            backgroundColor: _listening ? AppColors.orange : AppColors.orange.withValues(alpha: 0.15),
+                            child: Icon(_listening ? Icons.mic : Icons.mic_none_rounded, color: _listening ? Colors.white : AppColors.orange),
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: GlassTextField(
+                        controller: _inputController,
+                        hint: 'Ask the assistant…',
+                        maxLines: 4,
+                        textCapitalization: TextCapitalization.sentences,
+                        suffixIcon: IconButton(
+                          icon: const Icon(Icons.send_rounded, color: AppColors.orange),
+                          onPressed: _sending ? null : _send,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MessageBubble extends StatelessWidget {
+  const _MessageBubble({required this.message});
+  final ChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final isUser = message.role == ChatRole.user;
+    return Align(
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: GlassCard(
+            tint: isUser ? AppColors.orange : (message.isError ? AppColors.danger : null),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(message.text, style: const TextStyle(color: AppColors.textPrimary, height: 1.3)),
+                if (message.toolCalls.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  ...message.toolCalls.map((t) => Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              t.success ? Icons.check_circle : Icons.error,
+                              size: 14,
+                              color: t.success ? AppColors.success : AppColors.danger,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                t.describe(),
+                                style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TypingBubble extends StatelessWidget {
+  const _TypingBubble();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: GlassCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: const SizedBox(
+            width: 32,
+            height: 14,
+            child: Center(
+              child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.orange),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
