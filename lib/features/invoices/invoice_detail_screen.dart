@@ -137,6 +137,8 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
     final customersAsync = ref.watch(customersListProvider);
     final user = ref.watch(authControllerProvider).value;
     final canManagePayments = user != null && (user.role == Roles.owner || user.role == Roles.manager);
+    final canDelete = canManagePayments;
+    final canEdit = user != null && (user.role == Roles.owner || user.role == Roles.manager || user.role == Roles.receptionist);
 
     return Scaffold(
       appBar: const GlassAppBar(title: 'Invoice'),
@@ -170,11 +172,14 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
                         Text(cust?.name ?? '', style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
                         Text(fmtDate(inv.date), style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
                         const SizedBox(height: 14),
-                        Row(children: [
-                          GlassButton(label: 'Edit', icon: Icons.edit_outlined, variant: GlassButtonVariant.glass, onPressed: () => context.push('/invoices/${inv.id}/edit')),
-                          const SizedBox(width: 10),
-                          GlassButton(label: 'Delete', icon: Icons.delete_outline, variant: GlassButtonVariant.danger, onPressed: _confirmDelete),
-                        ]),
+                        if (canEdit || canDelete)
+                          Row(children: [
+                            if (canEdit) ...[
+                              GlassButton(label: 'Edit', icon: Icons.edit_outlined, variant: GlassButtonVariant.glass, onPressed: () => context.push('/invoices/${inv.id}/edit')),
+                              if (canDelete) const SizedBox(width: 10),
+                            ],
+                            if (canDelete) GlassButton(label: 'Delete', icon: Icons.delete_outline, variant: GlassButtonVariant.danger, onPressed: _confirmDelete),
+                          ]),
                       ],
                     ),
                   ),

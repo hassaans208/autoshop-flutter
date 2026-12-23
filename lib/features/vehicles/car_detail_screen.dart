@@ -148,6 +148,7 @@ class _CarDetailScreenState extends ConsumerState<CarDetailScreen> with SingleTi
     final carsAsync = ref.watch(carsListProvider);
     final user = ref.watch(authControllerProvider).value;
     final canDelete = user != null && (user.role == Roles.owner || user.role == Roles.manager);
+    final canEdit = user != null && (user.role == Roles.owner || user.role == Roles.manager || user.role == Roles.receptionist);
 
     return Scaffold(
       appBar: const GlassAppBar(title: 'Vehicle'),
@@ -191,7 +192,8 @@ class _CarDetailScreenState extends ConsumerState<CarDetailScreen> with SingleTi
                                     ],
                                   ),
                                 ),
-                                GlassButton(label: '', icon: Icons.edit_outlined, variant: GlassButtonVariant.glass, onPressed: () => setState(() => _editing = true)),
+                                if (canEdit)
+                                  GlassButton(label: '', icon: Icons.edit_outlined, variant: GlassButtonVariant.glass, onPressed: () => setState(() => _editing = true)),
                               ],
                             ),
                           ] else ...[
