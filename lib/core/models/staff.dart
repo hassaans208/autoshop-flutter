@@ -7,6 +7,10 @@ class StaffMember {
     this.phone = '',
     this.salary = 0,
     this.active = true,
+    this.designation = '',
+    this.marketplaceOptIn = false,
+    this.online = false,
+    this.photo = '',
   });
 
   final String id;
@@ -16,6 +20,10 @@ class StaffMember {
   final String phone;
   final double salary;
   final bool active;
+  final String designation;
+  final bool marketplaceOptIn;
+  final bool online;
+  final String photo;
 
   factory StaffMember.fromJson(Map<String, dynamic> j) => StaffMember(
         id: j['id'] ?? '',
@@ -25,6 +33,10 @@ class StaffMember {
         phone: j['phone'] ?? '',
         salary: (j['salary'] ?? 0).toDouble(),
         active: j['active'] ?? true,
+        designation: j['designation'] ?? '',
+        marketplaceOptIn: j['marketplaceOptIn'] ?? false,
+        online: j['online'] ?? false,
+        photo: j['photo'] ?? '',
       );
 }
 

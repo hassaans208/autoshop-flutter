@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../core/api/api_client.dart';
@@ -221,7 +222,22 @@ class _MessageBubble extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(message.text, style: const TextStyle(color: AppColors.textPrimary, height: 1.3)),
+                isUser
+                    ? Text(message.text, style: const TextStyle(color: AppColors.textPrimary, height: 1.3))
+                    : MarkdownBody(
+                        data: message.text,
+                        selectable: true,
+                        styleSheet: MarkdownStyleSheet(
+                          p: const TextStyle(color: AppColors.textPrimary, height: 1.3, fontSize: 14),
+                          strong: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w800),
+                          em: const TextStyle(color: AppColors.textPrimary, fontStyle: FontStyle.italic),
+                          listBullet: const TextStyle(color: AppColors.textPrimary),
+                          h1: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w800, fontSize: 18),
+                          h2: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w800, fontSize: 16),
+                          h3: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700, fontSize: 15),
+                          code: const TextStyle(color: AppColors.orange, backgroundColor: Colors.transparent, fontSize: 13),
+                        ),
+                      ),
                 if (message.toolCalls.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   ...message.toolCalls.map((t) => Padding(

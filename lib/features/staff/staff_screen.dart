@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/staff.dart';
 import '../../core/models/user.dart';
@@ -64,6 +66,18 @@ class StaffScreen extends ConsumerWidget {
                       onTap: () => _openForm(context, ref, s),
                       child: Row(
                         children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: s.photo.isEmpty
+                                ? Container(
+                                    width: 40,
+                                    height: 40,
+                                    color: Colors.white.withValues(alpha: 0.08),
+                                    child: const Icon(Icons.person_outline, color: AppColors.textSecondary),
+                                  )
+                                : Image.memory(base64Decode(s.photo.split(',').last), width: 40, height: 40, fit: BoxFit.cover),
+                          ),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,6 +92,10 @@ class StaffScreen extends ConsumerWidget {
                             StatusBadge(label: s.role, color: AppColors.info),
                             const SizedBox(height: 6),
                             StatusBadge(label: s.active ? 'Active' : 'Inactive'),
+                            if (s.marketplaceOptIn) ...[
+                              const SizedBox(height: 6),
+                              StatusBadge(label: s.online ? 'Online' : 'Offline', color: s.online ? AppColors.success : AppColors.textMuted),
+                            ],
                           ]),
                         ],
                       ),
@@ -107,11 +125,29 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
   late final _password = TextEditingController();
   late final _phone = TextEditingController(text: widget.existing?.phone ?? '');
   late final _salary = TextEditingController(text: widget.existing == null || widget.existing!.salary == 0 ? '' : widget.existing!.salary.toStringAsFixed(0));
+  late final _designation = TextEditingController(text: widget.existing?.designation ?? '');
   late String _role = widget.existing?.role ?? Roles.mechanic;
   late bool _active = widget.existing?.active ?? true;
+  late bool _marketplaceOptIn = widget.existing?.marketplaceOptIn ?? false;
+  late bool _online = widget.existing?.online ?? false;
+  late String _photo = widget.existing?.photo ?? '';
   bool _saving = false;
+  bool _pickingPhoto = false;
 
   bool get isEdit => widget.existing != null;
+
+  Future<void> _pickPhoto() async {
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 512);
+    if (file == null) return;
+    setState(() => _pickingPhoto = true);
+    try {
+      final bytes = await file.readAsBytes();
+      final mime = file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      setState(() => _photo = 'data:$mime;base64,${base64Encode(bytes)}');
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
+    }
+  }
 
   Future<void> _save() async {
     if (_name.text.trim().isEmpty || _email.text.trim().isEmpty) {
@@ -132,6 +168,10 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
           'phone': _phone.text.trim(),
           'salary': double.tryParse(_salary.text) ?? 0,
           'active': _active,
+          'designation': _designation.text.trim(),
+          'marketplaceOptIn': _marketplaceOptIn,
+          'online': _online,
+          'photo': _photo,
           if (_password.text.trim().isNotEmpty) 'password': _password.text.trim(),
         });
       } else {
@@ -201,6 +241,60 @@ class _StaffFormState extends ConsumerState<_StaffForm> {
                     activeThumbColor: AppColors.orange,
                     onChanged: (v) => setState(() => _active = v),
                   ),
+                ],
+                if (isEdit && isOwner && _role == Roles.mechanic) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 56,
+                          height: 56,
+                          color: Colors.white.withValues(alpha: 0.08),
+                          child: _photo.isEmpty
+                              ? const Icon(Icons.person_outline, color: AppColors.textSecondary)
+                              : Image.memory(base64Decode(_photo.split(',').last), fit: BoxFit.cover),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: GlassButton(
+                          label: _photo.isEmpty ? 'Upload Photo' : 'Change Photo',
+                          icon: Icons.add_a_photo_outlined,
+                          variant: GlassButtonVariant.glass,
+                          loading: _pickingPhoto,
+                          onPressed: _pickingPhoto ? null : _pickPhoto,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Shown to customers in the RoadsideHelp directory.',
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
+                  ),
+                  const SizedBox(height: 10),
+                  GlassTextField(controller: _designation, label: 'Designation', hint: 'e.g. Senior Mechanic'),
+                  const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('List on RoadsideHelp directory', style: TextStyle(color: AppColors.textPrimary)),
+                    subtitle: const Text('Lets stranded drivers find and call this mechanic', style: TextStyle(color: AppColors.textSecondary, fontSize: 11)),
+                    value: _marketplaceOptIn,
+                    activeThumbColor: AppColors.orange,
+                    onChanged: (v) => setState(() {
+                      _marketplaceOptIn = v;
+                      if (!v) _online = false;
+                    }),
+                  ),
+                  if (_marketplaceOptIn)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Online now', style: TextStyle(color: AppColors.textPrimary)),
+                      value: _online,
+                      activeThumbColor: AppColors.orange,
+                      onChanged: (v) => setState(() => _online = v),
+                    ),
                 ],
                 const SizedBox(height: 16),
                 Row(children: [

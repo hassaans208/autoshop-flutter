@@ -47,6 +47,7 @@ dependencies:
   url_launcher: ^6.3.1
   speech_to_text: ^7.0.0
   quick_actions: ^1.1.0
+  flutter_markdown_plus: ^1.0.3
 
 dev_dependencies:
   flutter_test:
