@@ -43,6 +43,11 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   bool _speechAvailable = false;
   bool _listening = false;
   String _voiceLocale = 'en-US';
+  // Text already in the field when the current listen session started —
+  // new speech is appended after this rather than overwriting it, so
+  // re-tapping the mic (after a pause auto-stopped it) continues the
+  // dictation instead of wiping what was already captured.
+  String _voiceBaseText = '';
 
   @override
   void initState() {
@@ -86,24 +91,27 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       setState(() => _listening = false);
       return;
     }
+    // Capture whatever's already in the field (typed, or left over from an
+    // earlier listen session) so this session appends instead of replacing.
+    _voiceBaseText = _inputController.text.trim();
     setState(() => _listening = true);
     await _speech.listen(
       onResult: (result) {
-        _inputController.text = result.recognizedWords;
+        final heard = result.recognizedWords;
+        _inputController.text = _voiceBaseText.isEmpty ? heard : (heard.isEmpty ? _voiceBaseText : '$_voiceBaseText $heard');
         _inputController.selection = TextSelection.collapsed(offset: _inputController.text.length);
-        if (result.finalResult) {
-          setState(() => _listening = false);
-          // Auto-send once speech finishes — one tap-to-talk instead of
-          // tap-to-talk-then-tap-to-send.
-          if (_inputController.text.trim().isNotEmpty) _send();
-        }
+        // Only update the listening indicator here — never auto-send.
+        // Sending is always an explicit tap, per the user's own request:
+        // recording should keep going through normal pauses and only stop
+        // on Send or a genuinely long silence (handled by pauseFor below).
+        if (result.finalResult) setState(() => _listening = false);
       },
       listenOptions: stt.SpeechListenOptions(
         localeId: _voiceLocale,
         cancelOnError: true,
         listenMode: stt.ListenMode.dictation,
-        pauseFor: const Duration(seconds: 3),
-        listenFor: const Duration(seconds: 30),
+        pauseFor: const Duration(seconds: 15),
+        listenFor: const Duration(minutes: 3),
       ),
     );
   }
