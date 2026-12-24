@@ -51,6 +51,12 @@ class AssistantToolCallResult {
       case 'list_customer_cars':
         final count = (r is List) ? r.length : 0;
         return 'Found $count vehicle(s)';
+      case 'get_business_stats':
+        final period = _field(r, 'period');
+        return 'Pulled business stats${period.isNotEmpty ? ' for $period' : ''}';
+      case 'list_unpaid_invoices':
+        final count = (r is Map) ? (r['count'] ?? 0) : 0;
+        return 'Found $count unpaid invoice(s)';
       default:
         return _actionLabel(name);
     }

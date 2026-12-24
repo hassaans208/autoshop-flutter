@@ -17,6 +17,7 @@ class GlassTextField extends StatelessWidget {
     this.onChanged,
     this.textCapitalization = TextCapitalization.none,
     this.enabled = true,
+    this.maxLength,
   });
 
   final TextEditingController? controller;
@@ -30,6 +31,7 @@ class GlassTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final TextCapitalization textCapitalization;
   final bool enabled;
+  final int? maxLength;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +59,7 @@ class GlassTextField extends StatelessWidget {
                 obscureText: obscureText,
                 keyboardType: keyboardType,
                 maxLines: maxLines,
+                maxLength: maxLength,
                 onChanged: onChanged,
                 enabled: enabled,
                 textCapitalization: textCapitalization,
@@ -68,6 +71,7 @@ class GlassTextField extends StatelessWidget {
                   suffixIcon: suffixIcon,
                   border: InputBorder.none,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  counterStyle: const TextStyle(color: AppColors.textMuted, fontSize: 11),
                 ),
               ),
             ),

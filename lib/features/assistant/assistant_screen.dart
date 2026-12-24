@@ -47,7 +47,26 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   @override
   void initState() {
     super.initState();
-    _speech.initialize().then((available) {
+    _speech.initialize(
+      onError: (error) {
+        if (!mounted) return;
+        setState(() => _listening = false);
+        // "error_no_match"/"error_speech_timeout" just mean nothing was heard —
+        // not worth alarming the user over; anything else gets a toast.
+        if (error.errorMsg != 'error_no_match' && error.errorMsg != 'error_speech_timeout') {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Voice input error: ${error.errorMsg}')));
+        }
+      },
+      onStatus: (status) {
+        // Covers the recognizer stopping on its own (silence/timeout) without
+        // a final result ever firing — without this the mic button could get
+        // stuck showing "listening" indefinitely.
+        if (!mounted) return;
+        if ((status == 'notListening' || status == 'done') && _listening) {
+          setState(() => _listening = false);
+        }
+      },
+    ).then((available) {
       if (mounted) setState(() => _speechAvailable = available);
     });
   }
@@ -72,15 +91,37 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       onResult: (result) {
         _inputController.text = result.recognizedWords;
         _inputController.selection = TextSelection.collapsed(offset: _inputController.text.length);
-        if (result.finalResult) setState(() => _listening = false);
+        if (result.finalResult) {
+          setState(() => _listening = false);
+          // Auto-send once speech finishes — one tap-to-talk instead of
+          // tap-to-talk-then-tap-to-send.
+          if (_inputController.text.trim().isNotEmpty) _send();
+        }
       },
-      listenOptions: stt.SpeechListenOptions(localeId: _voiceLocale),
+      listenOptions: stt.SpeechListenOptions(
+        localeId: _voiceLocale,
+        cancelOnError: true,
+        listenMode: stt.ListenMode.dictation,
+        pauseFor: const Duration(seconds: 3),
+        listenFor: const Duration(seconds: 30),
+      ),
     );
+  }
+
+  /// Last ~10 non-error turns, replayed back on every call so the backend
+  /// (stateless across requests) can still resolve "that customer" / a bare
+  /// clarifying answer to a question it asked last turn. Captured before the
+  /// new user message is appended, so it's prior context only.
+  List<Map<String, String>> _recentHistory() {
+    final relevant = _messages.where((m) => !m.isError).toList();
+    final last = relevant.length > 10 ? relevant.sublist(relevant.length - 10) : relevant;
+    return last.map((m) => {'role': m.role == ChatRole.user ? 'user' : 'assistant', 'text': m.text}).toList();
   }
 
   Future<void> _send() async {
     final text = _inputController.text.trim();
     if (text.isEmpty || _sending) return;
+    final history = _recentHistory();
     _inputController.clear();
     setState(() {
       _messages.add(ChatMessage(role: ChatRole.user, text: text));
@@ -89,7 +130,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     _scrollToEnd();
 
     try {
-      final resp = await ref.read(assistantApiProvider).chat(text);
+      final resp = await ref.read(assistantApiProvider).chat(text, history: history);
       setState(() {
         _messages.add(ChatMessage(role: ChatRole.assistant, text: resp.reply, toolCalls: resp.toolCalls));
       });
@@ -184,6 +225,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                         controller: _inputController,
                         hint: 'Ask the assistant…',
                         maxLines: 4,
+                        maxLength: 4000,
                         textCapitalization: TextCapitalization.sentences,
                         suffixIcon: IconButton(
                           icon: const Icon(Icons.send_rounded, color: AppColors.orange),
