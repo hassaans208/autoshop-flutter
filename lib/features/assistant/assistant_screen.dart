@@ -49,6 +49,14 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   // dictation instead of wiping what was already captured.
   String _voiceBaseText = '';
 
+  bool get _isUrdu => _voiceLocale == 'ur-PK';
+
+  /// Tiny inline localization for this screen's own voice-input UI text —
+  /// tied to the existing EN/UR voice locale toggle rather than a separate
+  /// setting, since Urdu dictation already implies the user may want the
+  /// surrounding hints in Urdu too.
+  String _t(String en, String ur) => _isUrdu ? ur : en;
+
   @override
   void initState() {
     super.initState();
@@ -110,7 +118,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
         localeId: _voiceLocale,
         cancelOnError: true,
         listenMode: stt.ListenMode.dictation,
-        pauseFor: const Duration(seconds: 15),
+        pauseFor: const Duration(seconds: 10),
         listenFor: const Duration(minutes: 3),
       ),
     );
@@ -192,11 +200,17 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      if (_listening)
-                        const Padding(
-                          padding: EdgeInsets.only(right: 8),
-                          child: Text('Listening…', style: TextStyle(color: AppColors.orange, fontSize: 12, fontWeight: FontWeight.w600)),
+                      if (_listening) ...[
+                        Text(_t('Listening…', 'سن رہا ہوں…'), style: const TextStyle(color: AppColors.orange, fontSize: 12, fontWeight: FontWeight.w600)),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _t('(backspace works if something goes wrong)', '(اگر کچھ غلط ہو تو بیک اسپیس دبائیں)'),
+                            style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
+                      ],
                       for (final entry in _voiceLocales.entries)
                         Padding(
                           padding: const EdgeInsets.only(left: 6),
@@ -231,8 +245,9 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     Expanded(
                       child: GlassTextField(
                         controller: _inputController,
-                        hint: 'Ask the assistant…',
-                        maxLines: 4,
+                        hint: _t('Ask the assistant…', 'اسسٹنٹ سے پوچھیں…'),
+                        minLines: 1,
+                        maxLines: null,
                         maxLength: 4000,
                         textCapitalization: TextCapitalization.sentences,
                         suffixIcon: IconButton(

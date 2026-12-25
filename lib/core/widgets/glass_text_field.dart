@@ -12,6 +12,7 @@ class GlassTextField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType,
     this.maxLines = 1,
+    this.minLines,
     this.prefixIcon,
     this.suffixIcon,
     this.onChanged,
@@ -25,7 +26,8 @@ class GlassTextField extends StatelessWidget {
   final String? hint;
   final bool obscureText;
   final TextInputType? keyboardType;
-  final int maxLines;
+  final int? maxLines;
+  final int? minLines;
   final IconData? prefixIcon;
   final Widget? suffixIcon;
   final ValueChanged<String>? onChanged;
@@ -59,6 +61,7 @@ class GlassTextField extends StatelessWidget {
                 obscureText: obscureText,
                 keyboardType: keyboardType,
                 maxLines: maxLines,
+                minLines: minLines,
                 maxLength: maxLength,
                 onChanged: onChanged,
                 enabled: enabled,
