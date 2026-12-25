@@ -7,6 +7,9 @@ class AssistantToolCallResult {
     required this.statusCode,
     this.result,
     this.error,
+    this.errorCode,
+    this.field,
+    this.rawValue,
   });
 
   final String name;
@@ -14,6 +17,16 @@ class AssistantToolCallResult {
   final int statusCode;
   final dynamic result;
   final String? error;
+
+  // Set only when the backend flagged this as a garbled/ambiguous input
+  // (e.g. a voice-to-text phone number with the wrong digit count) rather
+  // than a hard failure — used to show a proper "confirm this value" input
+  // instead of just more chat text.
+  final String? errorCode;
+  final String? field;
+  final String? rawValue;
+
+  bool get isAmbiguousInput => errorCode == 'AMBIGUOUS_INPUT';
 
   bool get success => statusCode >= 200 && statusCode < 300;
 
@@ -23,11 +36,17 @@ class AssistantToolCallResult {
         statusCode: j['statusCode'] is int ? j['statusCode'] as int : int.tryParse('${j['statusCode']}') ?? 0,
         result: j['result'],
         error: j['error'] as String?,
+        errorCode: j['errorCode'] as String?,
+        field: j['field'] as String?,
+        rawValue: j['rawValue'] as String?,
       );
 
   /// A short, human-readable summary for the inline "✓ Created customer …"
   /// indicator shown under the assistant's reply.
   String describe() {
+    if (isAmbiguousInput) {
+      return 'Needs confirmation: ${field ?? 'a value'}';
+    }
     if (!success) {
       return '${_actionLabel(name)} failed${error != null ? ': $error' : ''}';
     }

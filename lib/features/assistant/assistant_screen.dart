@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -134,6 +135,13 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     return last.map((m) => {'role': m.role == ChatRole.user ? 'user' : 'assistant', 'text': m.text}).toList();
   }
 
+  /// Used by the confirm-input card — submits a specific corrected value as
+  /// the next message, same as if the user had typed it themselves.
+  Future<void> _submitText(String text) async {
+    _inputController.text = text;
+    await _send();
+  }
+
   Future<void> _send() async {
     final text = _inputController.text.trim();
     if (text.isEmpty || _sending) return;
@@ -190,7 +198,23 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                   itemCount: _messages.length + (_sending ? 1 : 0),
                   itemBuilder: (context, i) {
                     if (i >= _messages.length) return const _TypingBubble();
-                    return _MessageBubble(message: _messages[i]);
+                    final message = _messages[i];
+                    final ambiguous = (i == _messages.length - 1 && !_sending)
+                        ? message.toolCalls.where((t) => t.isAmbiguousInput).firstOrNull
+                        : null;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _MessageBubble(message: message),
+                        if (ambiguous != null)
+                          _ConfirmInputCard(
+                            field: ambiguous.field ?? 'value',
+                            rawValue: ambiguous.rawValue ?? '',
+                            isUrdu: _isUrdu,
+                            onConfirm: _submitText,
+                          ),
+                      ],
+                    );
                   },
                 ),
               ),
@@ -257,6 +281,83 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                       ),
                     ),
                   ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown when the backend flags a tool argument as garbled/ambiguous (e.g. a
+/// voice-to-text phone number with the wrong digit count) instead of
+/// silently guessing — a proper labeled input the user can correct, rather
+/// than just more free-text chat that risks the same mis-transcription.
+class _ConfirmInputCard extends StatefulWidget {
+  const _ConfirmInputCard({required this.field, required this.rawValue, required this.isUrdu, required this.onConfirm});
+  final String field;
+  final String rawValue;
+  final bool isUrdu;
+  final ValueChanged<String> onConfirm;
+
+  @override
+  State<_ConfirmInputCard> createState() => _ConfirmInputCardState();
+}
+
+class _ConfirmInputCardState extends State<_ConfirmInputCard> {
+  late final _controller = TextEditingController(text: widget.rawValue);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String _t(String en, String ur) => widget.isUrdu ? ur : en;
+
+  String get _label {
+    switch (widget.field) {
+      case 'phone':
+        return _t('Confirm phone number', 'فون نمبر کی تصدیق کریں');
+      default:
+        return _t('Confirm ${widget.field}', '${widget.field} کی تصدیق کریں');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isPhone = widget.field == 'phone';
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 12),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+        child: GlassCard(
+          tint: AppColors.warning,
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.edit_note_rounded, size: 16, color: AppColors.warning),
+                  const SizedBox(width: 6),
+                  Text(_label, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700, fontSize: 13)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              GlassTextField(
+                controller: _controller,
+                hint: widget.rawValue,
+                keyboardType: isPhone ? TextInputType.phone : TextInputType.text,
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.check_circle, color: AppColors.success),
+                  onPressed: () {
+                    final value = _controller.text.trim();
+                    if (value.isNotEmpty) widget.onConfirm(value);
+                  },
                 ),
               ),
             ],
